@@ -1,5 +1,10 @@
 # Echo Sight: acoustic drone detection that wakes the camera
 
+<p align="center">
+  <a href="media/EchoSight_field_animation.mp4"><img src="media/EchoSight_field_animation.gif" alt="Echo Sight field animation" width="100%"></a>
+  <br><em>Field animation: acoustic detection wakes the camera, locks the target and alerts the squad. <a href="media/EchoSight_field_animation.mp4">Full video</a> · <a href="media/EchoSight_Demo.mp4">Demo video</a></em>
+</p>
+
 Echo Sight listens continuously with a microphone. It classifies every 2 seconds of audio into one of 4 classes and only turns on the camera (the optical/YOLO stage) when it hears a drone. The camera stays off the rest of the time, which saves power, bandwidth and operator attention.
 
 | Output | Meaning |
