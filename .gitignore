@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+data/
+audio_detector/data/
+audio_detector/runs/
+audio_detector/logs/
+audio_dataset/
+dataset_with_labels/
+spectrograms/
+video/
+models/EfficientAT/
+models/panns/
+models/mobilenetv3/
+*.log
+.DS_Store

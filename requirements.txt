@@ -1,0 +1,14 @@
+numpy
+scipy
+soundfile
+torch
+torchvision
+onnx
+onnxruntime
+scikit-learn
+pyarrow
+sounddevice
+opencv-python
+ultralytics
+fastapi
+uvicorn

@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EchoSight Live</title>
+<style>
+  /* ---------- tactical dark theme (fully offline: system fonts, inline SVG only) ---------- */
+  :root {
+    --bg: #07090a; --panel: rgba(18,22,21,.86); --panel2: #0f1312; --text: #e6ede8; --muted: #7d8a83;
+    --line: #232b28; --line2: #2f3a36;
+    --accent: #8ff0a4; --accent-dim: #3d6b4a;
+    --ok: #8ff0a4; --warn: #f2b84b; --alert: #ff5d5d; --info: #8ff0a4; --boom: #c08cff; --cam: #6fd3ff;
+    --bar: #1a201e;
+    --mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    --sans: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    --map-bg: #0b0f0d; --map-grid: rgba(143,240,164,.05); --map-terrain: #111814; --map-terrain2: #15201a;
+    --map-contour: rgba(143,240,164,.10); --map-water: #12202a; --map-road: #26302c; --map-text: #8fa597;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; color: var(--text); font: 14px/1.45 var(--sans);
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(1200px 600px at 70% -10%, rgba(143,240,164,.06), transparent 60%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480' viewBox='0 0 480 480'%3E%3Cg fill='none' stroke='%238ff0a4' stroke-opacity='.045' stroke-width='1'%3E%3Cpath d='M-20 90 C 80 40 160 140 260 90 S 420 40 500 100'/%3E%3Cpath d='M-20 130 C 90 80 170 180 270 130 S 430 80 500 140'/%3E%3Cpath d='M-20 170 C 100 120 180 220 280 170 S 440 120 500 180'/%3E%3Cpath d='M-20 300 C 60 260 150 350 250 300 S 400 250 500 310'/%3E%3Cpath d='M-20 340 C 70 300 160 390 260 340 S 410 290 500 350'/%3E%3Cpath d='M-20 380 C 80 340 170 430 270 380 S 420 330 500 390'/%3E%3Cellipse cx='360' cy='230' rx='60' ry='28'/%3E%3Cellipse cx='360' cy='230' rx='95' ry='46'/%3E%3Cellipse cx='110' cy='240' rx='40' ry='18'/%3E%3C/g%3E%3C/svg%3E");
+    min-height: 100vh;
+  }
+
+  /* layout: single full-width content column */
+  .shell { min-height: 100vh; }
+  .wrap { padding: 16px 20px 40px; max-width: 1440px; width: 100%; margin: 0 auto; }
+
+  /* telemetry strip */
+  .strip { display: flex; gap: 8px; flex-wrap: wrap; align-items: stretch; margin-bottom: 14px; }
+  .chip { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); background: var(--panel); padding: 8px 12px; border-radius: 4px; font: 11px/1 var(--mono); letter-spacing: .6px; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+  .chip b { color: var(--text); font-weight: 500; }
+  .chip .sep { width: 1px; align-self: stretch; background: var(--line2); }
+  .chip.brand { color: var(--text); font-weight: 600; letter-spacing: 1.4px; }
+  .strip .spacer { flex: 1; }
+  .conn { display: flex; align-items: center; gap: 8px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+  .dot.live { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+
+  /* panels with corner brackets */
+  .card { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 16px 18px; backdrop-filter: blur(2px); }
+  .card::before, .card::after { content: ""; position: absolute; width: 10px; height: 10px; border-color: var(--accent-dim); border-style: solid; pointer-events: none; }
+  .card::before { top: -1px; left: -1px; border-width: 1px 0 0 1px; border-top-left-radius: 6px; }
+  .card::after { bottom: -1px; right: -1px; border-width: 0 1px 1px 0; border-bottom-right-radius: 6px; }
+  .card h2 { display: flex; align-items: center; justify-content: space-between; margin: 0 0 14px; font: 600 13px/1 var(--mono); letter-spacing: 1.6px; text-transform: uppercase; color: var(--text); }
+  .card h2 small { display: block; margin-top: 6px; font: 11px var(--sans); letter-spacing: 0; text-transform: none; color: var(--muted); }
+  .card h2 .go { width: 26px; height: 26px; border: 1px solid var(--line2); border-radius: 4px; display: grid; place-items: center; color: var(--muted); font-size: 13px; flex: none; }
+
+  /* status banner */
+  #status { display: flex; align-items: center; gap: 18px; margin-bottom: 14px; padding: 16px 20px; border-left: 3px solid var(--ok); transition: border-color .3s; }
+  #status .icon { width: 48px; height: 48px; border-radius: 6px; display: grid; place-items: center; font-size: 22px; background: var(--bar); border: 1px solid var(--line2); flex: none; }
+  .kicker { font: 10px/1 var(--mono); letter-spacing: 1.6px; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+  #status .title { font: 700 24px/1.1 var(--mono); letter-spacing: 1px; text-transform: uppercase; }
+  #status .sub { color: var(--muted); margin-top: 4px; }
+  .steps { margin-left: auto; display: flex; gap: 6px; }
+  .step { font: 10px/1 var(--mono); letter-spacing: 1px; text-transform: uppercase; padding: 7px 10px; border-radius: 3px; border: 1px solid var(--line2); background: var(--bar); color: var(--muted); white-space: nowrap; }
+  .step.on { color: #0b0f0d; border-color: transparent; font-weight: 700; }
+
+  .grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+          grid-template-areas: "cam sound" "cam energy" "team team" "events events"; }
+  .a-cam { grid-area: cam; } .a-sound { grid-area: sound; } .a-energy { grid-area: energy; }
+  .a-team { grid-area: team; } .a-events { grid-area: events; }
+
+  /* camera */
+  .cam { aspect-ratio: 16/9; border-radius: 4px; background: #050706; border: 1px solid var(--line); overflow: hidden; display: grid; place-items: center; position: relative; }
+  .cam::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+    background: linear-gradient(var(--accent-dim), var(--accent-dim)) top left/18px 1px no-repeat, linear-gradient(var(--accent-dim), var(--accent-dim)) top left/1px 18px no-repeat,
+                linear-gradient(var(--accent-dim), var(--accent-dim)) top right/18px 1px no-repeat, linear-gradient(var(--accent-dim), var(--accent-dim)) top right/1px 18px no-repeat,
+                linear-gradient(var(--accent-dim), var(--accent-dim)) bottom left/18px 1px no-repeat, linear-gradient(var(--accent-dim), var(--accent-dim)) bottom left/1px 18px no-repeat,
+                linear-gradient(var(--accent-dim), var(--accent-dim)) bottom right/18px 1px no-repeat, linear-gradient(var(--accent-dim), var(--accent-dim)) bottom right/1px 18px no-repeat; margin: 10px; }
+  .cam img { width: 100%; height: 100%; object-fit: contain; display: none; background: #000; }
+  .cam .off { text-align: center; color: var(--muted); font-size: 13px; }
+  .cam .off b { display: block; font: 700 15px var(--mono); letter-spacing: 1.5px; text-transform: uppercase; color: var(--text); margin-bottom: 6px; }
+  .cam .off .ring { width: 54px; height: 54px; margin: 0 auto 12px; border-radius: 50%; border: 1px solid var(--accent-dim); display: grid; place-items: center; color: var(--accent); box-shadow: 0 0 0 8px rgba(143,240,164,.04), 0 0 0 16px rgba(143,240,164,.02); }
+  .badge { position: absolute; top: 14px; left: 14px; z-index: 2; font: 10px/1 var(--mono); letter-spacing: 1px; padding: 5px 8px; border-radius: 3px; background: var(--alert); color: #fff; }
+  .camfoot { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; }
+  .camfoot span { font: 11px/1 var(--mono); letter-spacing: .5px; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); padding: 7px 9px; border-radius: 3px; background: var(--panel2); }
+
+  /* sound */
+  .big { font: 700 22px var(--mono); letter-spacing: .5px; text-transform: uppercase; }
+  .muted { color: var(--muted); }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .lbl { font: 11px var(--mono); letter-spacing: .8px; text-transform: uppercase; color: var(--muted); }
+  .val { font: 600 13px var(--mono); }
+  .meter { height: 6px; border-radius: 1px; background: var(--bar); overflow: hidden; margin: 8px 0 4px; position: relative; }
+  .meter > i { display: block; height: 100%; width: 0; background: var(--info); transition: width .25s, background .25s; }
+  .meter .thr { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); opacity: .6; }
+  canvas { width: 100%; height: 56px; display: block; margin-top: 10px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+
+  /* energy */
+  .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .kpi { border: 1px solid var(--line); background: var(--panel2); border-radius: 4px; padding: 10px 12px; }
+  .kpi .v { font: 700 28px/1.1 var(--mono); color: var(--accent); }
+  .kpi .l { font: 10px/1.3 var(--mono); letter-spacing: .6px; text-transform: uppercase; color: var(--muted); margin-top: 4px; }
+  .split { height: 6px; border-radius: 1px; background: var(--ok); overflow: hidden; margin: 14px 0 8px; display: flex; }
+  .split i { background: var(--warn); display: block; height: 100%; }
+  .legend { display: flex; gap: 14px; font: 10px var(--mono); letter-spacing: .6px; text-transform: uppercase; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; background: var(--c); }
+
+  /* dropdowns */
+  details { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+  summary { cursor: pointer; color: var(--accent); font: 11px var(--mono); letter-spacing: .8px; text-transform: uppercase; list-style: none; user-select: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "+ "; }
+  details[open] summary::before { content: "– "; }
+  .plist { margin-top: 10px; display: grid; gap: 7px; }
+  .plist .row span:first-child { color: var(--muted); }
+  .plist .meter { margin: 3px 0 0; height: 4px; }
+
+  /* events as a timeline */
+  .ev { position: relative; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; padding: 10px 12px 10px 14px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel2); }
+  .ev::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px; background: var(--c, var(--muted)); }
+  .ev time { font: 10px/1 var(--mono); color: var(--c, var(--muted)); border: 1px solid var(--line2); padding: 4px 6px; border-radius: 3px; align-self: center; }
+  .ev .k { font: 10px/1 var(--mono); letter-spacing: 1px; text-transform: uppercase; color: var(--muted); align-self: center; }
+  .ev .t { grid-column: 1 / -1; font-size: 13px; }
+  .empty { color: var(--muted); font: 12px var(--mono); }
+  #latestEvents, #allEvents { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); column-gap: 10px; }
+  #allEvents { max-height: 300px; overflow-y: auto; margin-top: 8px; padding-right: 4px; }
+
+  /* settings */
+  .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 12px; }
+  label { font: 10px var(--mono); letter-spacing: .6px; text-transform: uppercase; color: var(--muted); display: grid; gap: 6px; }
+  input { font: 13px var(--mono); padding: 8px 10px; border-radius: 3px; border: 1px solid var(--line2); background: var(--panel2); color: var(--text); }
+  input:focus { outline: none; border-color: var(--accent-dim); }
+  button { font: 600 11px var(--mono); letter-spacing: 1px; text-transform: uppercase; padding: 9px 16px; border-radius: 3px; border: 0; background: var(--accent); color: #0b0f0d; cursor: pointer; margin-top: 14px; }
+  .hint { font: 10px var(--mono); letter-spacing: .4px; color: var(--muted); margin-top: 6px; }
+
+  /* team alerts / ATAK */
+  .team { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+  #map { border-radius: 4px; overflow: hidden; background: var(--map-bg); border: 1px solid var(--line); }
+  #map svg { display: block; width: 100%; height: auto; }
+  .pulse { fill: none; stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: ring 1.6s ease-out infinite; }
+  .pulse.d2 { animation-delay: .53s; } .pulse.d3 { animation-delay: 1.06s; }
+  @keyframes ring { from { transform: scale(.15); opacity: .9; } to { transform: scale(1); opacity: 0; } }
+  .bubble { transition: opacity .3s; }
+  .link { transition: opacity .3s, stroke .3s; }
+  .sold { transition: fill .3s; }
+  .tpanel { border-radius: 4px; padding: 14px; border: 1px solid var(--line); background: var(--panel2); transition: background .4s, border-color .4s; }
+  .tpanel.hot { background: linear-gradient(160deg, rgba(143,240,164,.20), rgba(143,240,164,.04) 70%); border-color: var(--accent-dim); }
+  .tpanel.hot.conf { background: linear-gradient(160deg, rgba(255,93,93,.22), rgba(255,93,93,.04) 70%); border-color: #6b2f2f; }
+  .tbig { font: 700 38px/1.1 var(--mono); }
+  .tstate { display: inline-block; font: 10px/1 var(--mono); letter-spacing: 1px; text-transform: uppercase; padding: 6px 9px; border-radius: 3px; border: 1px solid var(--line2); background: var(--bar); color: var(--muted); margin-bottom: 12px; }
+  .slist .row { padding: 6px 0; border-bottom: 1px dashed var(--line); font: 12px var(--mono); }
+  .sdot { display: inline-block; width: 7px; height: 7px; margin-right: 8px; }
+  pre { font: 10.5px/1.5 var(--mono); color: var(--accent); background: #050706; border: 1px solid var(--line); border-radius: 4px; padding: 10px; overflow-x: auto; white-space: pre; margin: 10px 0 0; }
+
+  @media (max-width: 1000px) {
+    .grid { grid-template-columns: 1fr; grid-template-areas: "cam" "sound" "energy" "team" "events"; }
+    .team { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    .wrap { padding: 12px 16px 32px; }
+    .steps { display: none; }
+    .strip .chip.opt { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="wrap" id="top">
+    <!-- telemetry strip -->
+    <div class="strip">
+      <div class="chip brand">ECHOSIGHT</div>
+      <div class="chip opt">Sensor <span class="sep"></span> <b id="tmPos">—</b></div>
+      <div class="chip">Uptime <span class="sep"></span> <b id="tmUp">—</b></div>
+      <div class="chip opt">Alerts <span class="sep"></span> <b id="tmAlerts">0</b></div>
+      <div class="chip">Mode <span class="sep"></span> <b id="tmMode">—</b></div>
+      <span class="spacer"></span>
+      <div class="chip conn"><span class="dot" id="dot"></span><span id="connText">Connecting…</span></div>
+    </div>
+
+    <!-- 1. One clear status -->
+    <div class="card" id="status">
+      <div class="icon" id="sIcon">👂</div>
+      <div>
+        <div class="kicker">System status</div>
+        <div class="title" id="sTitle">Listening</div>
+        <div class="sub" id="sSub">Camera off. Microphone is listening for drones.</div>
+      </div>
+      <div class="steps">
+        <span class="step" id="st1">01 Heard</span>
+        <span class="step" id="st2">02 Seen</span>
+        <span class="step" id="st3">03 Confirmed</span>
+      </div>
+    </div>
+
+    <div class="grid">
+      <!-- 2. Camera -->
+      <div class="card a-cam" id="sec-cam">
+        <h2><span>Optical sensor<small>Wakes only on drone sound</small></span><span class="go">↗</span></h2>
+        <div class="cam">
+          <img id="video" alt="Live camera">
+          <div class="off" id="camOff">
+            <div class="ring"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="13" height="12" rx="1"/><path d="M16 10 L21 7 V17 L16 14"/><path d="M3 3 L21 21"/></svg></div>
+            <b>Camera off</b>Saving power until a drone is heard
+          </div>
+          <span class="badge" id="camBadge" style="display:none">● LIVE</span>
+        </div>
+        <div class="camfoot"><span id="detText">No detections</span><span id="holdText" style="display:none"></span></div>
+      </div>
+
+      <!-- 3. Sound -->
+      <div class="card a-sound" id="sec-sound">
+        <h2><span>Acoustic signal<small>Live · 5 s window</small></span><span class="go">↗</span></h2>
+        <div class="row"><span class="big" id="aLabel">—</span><span class="lbl" id="aConf"></span></div>
+        <div class="row" style="margin-top:14px"><span class="lbl">Drone likelihood</span><span class="val" id="pDrone">0%</span></div>
+        <div class="meter"><i id="pBar"></i><span class="thr" id="thrMark"></span></div>
+        <div class="hint">Marker = wake threshold · last 60 s</div>
+        <canvas id="spark" width="600" height="112"></canvas>
+        <details>
+          <summary>All sound classes</summary>
+          <div class="plist" id="plist"></div>
+          <div class="hint" id="level"></div>
+        </details>
+      </div>
+
+      <!-- 4. Energy -->
+      <div class="card a-energy" id="sec-energy">
+        <h2><span>Power budget<small>vs. an always-on camera</small></span><span class="go">↗</span></h2>
+        <div class="kpis">
+          <div class="kpi"><div class="v" id="offPct">–</div><div class="l">Camera off time</div></div>
+          <div class="kpi"><div class="v" id="savedPct">–</div><div class="l">Energy saved</div></div>
+        </div>
+        <div class="split"><i id="onBar" style="width:0"></i></div>
+        <div class="legend"><span style="--c:var(--ok)">Off</span><span style="--c:var(--warn)">On</span><span id="uptime" style="margin-left:auto;--c:transparent"></span></div>
+        <details>
+          <summary>Details &amp; assumptions</summary>
+          <div class="plist" id="energyDetails"></div>
+        </details>
+      </div>
+
+      <!-- 6. Team alerts over ATAK -->
+      <div class="card a-team" id="sec-team">
+        <h2><span>Team alerts · ATAK<small>Squad notification on detection</small></span><span class="go">↗</span></h2>
+        <div class="team">
+          <div id="map"></div>
+          <div class="tpanel" id="tPanel">
+            <span class="tstate" id="tState">Standby</span>
+            <div class="tbig" id="tCount">0 / 0</div>
+            <div class="muted" id="tSub">soldiers notified</div>
+            <div class="split" style="background:var(--bar)"><i id="tBar" style="width:0;background:var(--ok)"></i></div>
+            <div class="legend">
+              <span style="--c:var(--muted)">Standby</span><span style="--c:var(--warn)">Sending</span><span style="--c:var(--ok)">Notified</span>
+            </div>
+            <div class="plist" style="margin-top:14px" id="tFacts"></div>
+            <details>
+              <summary id="tListSum">Soldier list</summary>
+              <div class="slist" id="tList"></div>
+            </details>
+            <details>
+              <summary>Last CoT message sent</summary>
+              <pre id="tCot">No alert sent yet</pre>
+            </details>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. Events: latest few, rest in dropdown -->
+      <div class="card a-events" id="sec-events">
+        <h2><span>Event timeline<small>Newest first</small></span><span class="go">↗</span></h2>
+        <div id="latestEvents"></div>
+        <details id="evDetails">
+          <summary>Show all events</summary>
+          <div id="allEvents"></div>
+        </details>
+      </div>
+    </div>
+
+    <!-- 7. Settings, hidden by default -->
+    <div class="card" style="margin-top:14px" id="sec-settings">
+      <details style="margin:0;border:0;padding:0">
+        <summary>Settings</summary>
+        <div class="form">
+          <label>Camera hold after last drone sound (s)<input type="number" step="0.5" min="0" id="hold_s"></label>
+          <label>Vision confidence (0–1)<input type="number" step="0.05" min="0" max="1" id="vision_conf"></label>
+          <label>Explosion alert threshold (0–1)<input type="number" step="0.05" min="0" max="1" id="explosion_thresh"></label>
+          <label>Audio path power (W)<input type="number" step="0.1" min="0" id="audio_watts"></label>
+          <label>Camera + YOLO power (W)<input type="number" step="0.1" min="0" id="camera_watts"></label>
+        </div>
+        <button id="save">Apply</button> <span class="hint" id="saved"></span>
+      </details>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const pct = (x, d = 0) => (x * 100).toFixed(d) + "%";
+const fmtDur = s => s < 60 ? `${s.toFixed(0)} s` : s < 3600 ? `${Math.floor(s/60)} min ${Math.floor(s%60)} s` : `${(s/3600).toFixed(1)} h`;
+const fmtClock = s => [Math.floor(s / 3600), Math.floor(s % 3600 / 60), Math.floor(s % 60)].map(v => String(v).padStart(2, "0")).join(":");
+const dms = (v, pos, neg) => { const t = Math.round(Math.abs(v) * 3600), d = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+  return `${d}°${String(m).padStart(2, "0")}'${String(s).padStart(2, "0")}"${v >= 0 ? pos : neg}`; };
+
+const STATUS = {
+  listening: { icon: "👂", title: "Listening", sub: "Camera off. Microphone is listening for drones.", c: "--ok", steps: 0 },
+  heard:     { icon: "🔊", title: "Drone heard", sub: "Camera is on and scanning the sky.", c: "--warn", steps: 1 },
+  confirmed: { icon: "🎯", title: "Drone confirmed", sub: "Heard by the microphone and seen by the camera.", c: "--alert", steps: 3 },
+  explosion: { icon: "💥", title: "Explosion detected", sub: "Loud blast sound picked up by the microphone.", c: "--boom", steps: 0 },
+};
+const EV_COLOR = { drone_audio: "--warn", drone_seen: "--alert", explosion: "--boom", camera: "--cam", atak: "--ok", system: "--muted" };
+const EV_KIND = { drone_audio: "Acoustic", drone_seen: "Optical", explosion: "Blast", camera: "Camera", atak: "ATAK", system: "System" };
+const S_COLOR = { standby: "--muted", sending: "--warn", notified: "--ok" };
+
+// ---- offline schematic map (pure SVG, nothing loaded from the internet)
+const MAP_W = 800, MAP_H = 460, MAP_RANGE = 2200;   // metres from the sensor that must fit vertically
+const MAP_K = (MAP_H / 2 - 36) / MAP_RANGE;          // pixels per metre (north-south)
+const MAP_KX = MAP_K * 1.6;                          // schematic: stretched east-west to use the wide panel
+const NS = "http://www.w3.org/2000/svg";
+let mapBuilt = false, mapEls = {};
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function toXY(t, s) {   // lat/lon -> SVG pixels, sensor in the centre
+  const dx = (s.lon - t.sensor.lon) * 111320 * Math.cos(t.sensor.lat * Math.PI / 180);
+  const dy = (s.lat - t.sensor.lat) * 111320;
+  return [MAP_W / 2 + dx * MAP_KX, MAP_H / 2 - dy * MAP_K];
+}
+function buildMap(t) {
+  const svg = el("svg", { viewBox: `0 0 ${MAP_W} ${MAP_H}`, role: "img", "aria-label": "Schematic map of sensor and soldiers" });
+  const g = el("g", {}, svg);
+  const mono = "ui-monospace, Consolas, monospace";
+  // terrain: contour islands, a river, two tracks, a grid - purely indicative
+  el("rect", { width: MAP_W, height: MAP_H, fill: "var(--map-bg)" }, g);
+  [[150, 110, 140, 80], [640, 120, 120, 70], [600, 360, 160, 75], [170, 360, 130, 65], [400, 60, 90, 40]].forEach(([cx, cy, rx, ry]) => {
+    el("ellipse", { cx, cy, rx, ry, fill: "var(--map-terrain)" }, g);
+    [1, .78, .56, .34].forEach(f => el("ellipse", { cx, cy, rx: rx * f, ry: ry * f, fill: "none", stroke: "var(--map-contour)" }, g));
+    el("ellipse", { cx, cy, rx: rx * .34, ry: ry * .34, fill: "var(--map-terrain2)" }, g);
+  });
+  el("path", { d: "M-10 300 C 120 260, 220 340, 330 300 S 520 220, 620 260 S 760 330, 820 300", fill: "none", stroke: "var(--map-water)", "stroke-width": 14, "stroke-linecap": "round" }, g);
+  el("path", { d: "M 0 190 L 260 210 L 400 230 L 560 205 L 800 170", fill: "none", stroke: "var(--map-road)", "stroke-width": 4 }, g);
+  el("path", { d: "M 470 460 L 430 330 L 400 230 L 360 90 L 330 0", fill: "none", stroke: "var(--map-road)", "stroke-width": 3 }, g);
+  for (let x = 0; x <= MAP_W; x += 40) el("line", { x1: x, y1: 0, x2: x, y2: MAP_H, stroke: "var(--map-grid)" }, g);
+  for (let y = 0; y <= MAP_H; y += 40) el("line", { x1: 0, y1: y, x2: MAP_W, y2: y, stroke: "var(--map-grid)" }, g);
+  // range rings around the sensor (500 m, 1 km, 2 km)
+  const k = MAP_K, cx = MAP_W / 2, cy = MAP_H / 2;
+  [500, 1000, 2000].forEach(r => {
+    el("ellipse", { cx, cy, rx: r * MAP_KX, ry: r * k, fill: "none", stroke: "var(--accent)", "stroke-opacity": .18, "stroke-dasharray": "2 6" }, g);
+    el("text", { x: cx + r * MAP_KX * .707 + 4, y: cy - r * k * .707 - 4, "font-size": 10, "font-family": mono, fill: "var(--map-text)", opacity: .8 }, g).textContent = r < 1000 ? `${r} M` : `${r / 1000} KM`;
+  });
+  // crosshair through the sensor
+  el("line", { x1: cx, y1: 0, x2: cx, y2: MAP_H, stroke: "var(--accent)", "stroke-opacity": .07 }, g);
+  el("line", { x1: 0, y1: cy, x2: MAP_W, y2: cy, stroke: "var(--accent)", "stroke-opacity": .07 }, g);
+  // scale bar + north arrow
+  el("line", { x1: 20, y1: MAP_H - 20, x2: 20 + 500 * MAP_KX, y2: MAP_H - 20, stroke: "var(--map-text)", "stroke-width": 2 }, g);
+  el("text", { x: 20, y: MAP_H - 28, "font-size": 10, "font-family": mono, fill: "var(--map-text)" }, g).textContent = "500 M";
+  el("path", { d: `M ${MAP_W - 30} 18 l 8 22 l -8 -6 l -8 6 z`, fill: "var(--map-text)" }, g);
+  el("text", { x: MAP_W - 34, y: 56, "font-size": 10, "font-family": mono, fill: "var(--map-text)" }, g).textContent = "N";
+
+  // threat zone + radio pulses (shown only during an alert)
+  mapEls.threat = el("ellipse", { cx, cy, rx: 500 * MAP_KX, ry: 500 * k, "fill-opacity": .12, "stroke-width": 1.5, "stroke-dasharray": "6 4", opacity: 0 }, g);
+  mapEls.pulses = el("g", { opacity: 0 }, g);
+  ["", "d2", "d3"].forEach(c => el("ellipse", { class: "pulse " + c, cx, cy, rx: 2100 * MAP_KX, ry: 2100 * k }, mapEls.pulses));
+
+  // links, soldiers (framed unit markers), bubbles
+  const linkG = el("g", {}, g), soldG = el("g", {}, g), bubG = el("g", {}, g);
+  mapEls.s = {};
+  t.soldiers.forEach(s => {
+    const [x, y] = toXY(t, s);
+    const link = el("line", { class: "link", x1: cx, y1: cy, x2: x, y2: y, "stroke-width": 1.5, "stroke-dasharray": "4 5", opacity: 0 }, linkG);
+    // corner-bracket frame like a tactical unit marker
+    const f = 12;
+    el("path", { d: `M ${x-f} ${y-f+5} v -5 h 5 M ${x+f-5} ${y-f} h 5 v 5 M ${x+f} ${y+f-5} v 5 h -5 M ${x-f+5} ${y+f} h -5 v -5`, fill: "none", stroke: "var(--map-text)", "stroke-opacity": .6 }, soldG);
+    const dot = el("circle", { class: "sold", cx: x, cy: y, r: 5.5 }, soldG);
+    el("text", { x: x, y: y + 26, "text-anchor": "middle", "font-size": 10, "font-family": mono, "letter-spacing": .5, fill: "var(--map-text)" }, soldG).textContent = s.callsign.toUpperCase();
+    // message bubble above the soldier
+    const up = y > 70;
+    const by = up ? y - 46 : y + 32;
+    const b = el("g", { class: "bubble", opacity: 0 }, bubG);
+    const rect = el("rect", { x: x - 46, y: by, width: 92, height: 22, rx: 2 }, b);
+    el("path", { d: up ? `M ${x - 5} ${by + 22} l 5 6 l 5 -6 z` : `M ${x - 5} ${by} l 5 -6 l 5 6 z`, class: "tail" }, b);
+    const txt = el("text", { x, y: by + 15, "text-anchor": "middle", "font-size": 10, "font-family": mono, "font-weight": 700, "letter-spacing": .5, fill: "#0b0f0d" }, b);
+    mapEls.s[s.callsign] = { link, dot, b, rect, txt };
+  });
+
+  // sensor on top
+  el("circle", { cx, cy, r: 20, fill: "none", stroke: "var(--accent)", "stroke-opacity": .35 }, g);
+  el("circle", { cx, cy, r: 12, fill: "var(--accent)" }, g);
+  el("path", { d: `M ${cx - 4} ${cy - 4} a 6 6 0 0 1 0 8 M ${cx} ${cy - 7} a 10 10 0 0 1 0 14`, fill: "none", stroke: "#0b0f0d", "stroke-width": 2 }, g);
+  const lw = 128;
+  el("rect", { x: cx - lw / 2, y: cy - 46, width: lw, height: 18, rx: 2, fill: "#0b0f0d", stroke: "var(--accent-dim)" }, g);
+  el("text", { x: cx, y: cy - 33.5, "text-anchor": "middle", "font-size": 10, "font-family": mono, "letter-spacing": 1, fill: "var(--accent)" }, g).textContent = "ECHOSIGHT SENSOR";
+
+  $("map").innerHTML = ""; $("map").appendChild(svg); mapBuilt = true;
+}
+function renderMap(t) {
+  if (!mapBuilt) buildMap(t);
+  const active = !!t.level, conf = t.level === "confirmed";
+  const lvlColor = css(conf ? "--alert" : "--warn");
+  mapEls.threat.setAttribute("opacity", active ? 1 : 0);
+  mapEls.threat.setAttribute("rx", (conf ? 150 : 500) * MAP_KX); mapEls.threat.setAttribute("ry", (conf ? 150 : 500) * MAP_K);
+  mapEls.threat.setAttribute("fill", lvlColor); mapEls.threat.setAttribute("stroke", lvlColor);
+  // radio pulses while messages are still being delivered
+  const sending = t.soldiers.some(s => s.status === "sending");
+  mapEls.pulses.setAttribute("opacity", sending ? 1 : 0);
+  mapEls.pulses.querySelectorAll("ellipse").forEach(c => c.setAttribute("stroke", lvlColor));
+  const msg = conf ? "⚠ CONFIRMED" : "⚠ DRONE ALERT";
+  t.soldiers.forEach(s => {
+    const m = mapEls.s[s.callsign]; if (!m) return;
+    const c = css(S_COLOR[s.status]);
+    m.dot.setAttribute("fill", c);
+    m.link.setAttribute("stroke", c);
+    m.link.setAttribute("opacity", s.status === "standby" ? 0 : .85);
+    const show = s.status === "notified" && active;
+    m.b.setAttribute("opacity", show ? 1 : 0);
+    if (show) {
+      m.rect.setAttribute("fill", lvlColor); m.b.querySelector(".tail").setAttribute("fill", lvlColor);
+      m.txt.textContent = msg;
+      m.txt.setAttribute("fill", conf ? "#fff" : "#0b0f0d");
+    }
+  });
+}
+
+function renderTeam(t) {
+  renderMap(t);
+  const st = t.level === "confirmed" ? ["Drone confirmed", "--alert"] : t.level === "heard" ? ["Drone heard", "--warn"] : ["Standby", null];
+  $("tState").textContent = st[0];
+  $("tState").style.background = st[1] ? css(st[1]) : ""; $("tState").style.color = st[1] ? "#0b0f0d" : "";
+  $("tState").style.borderColor = st[1] ? "transparent" : "";
+  $("tPanel").classList.toggle("hot", !!t.level); $("tPanel").classList.toggle("conf", t.level === "confirmed");
+  $("tCount").textContent = `${t.notified} / ${t.total}`;
+  $("tCount").style.color = t.level && t.notified === t.total ? css("--ok") : "";
+  $("tSub").textContent = t.level ? (t.notified === t.total ? `all soldiers notified in ${(t.max_latency_ms / 1000).toFixed(2)} s` : "soldiers notified… delivering") : "soldiers on the network, no active alert";
+  $("tBar").style.width = (100 * t.notified / Math.max(t.total, 1)).toFixed(0) + "%";
+  const [net, netHint] = t.network.split(" (");
+  $("tFacts").innerHTML = [["Alerts sent", t.alerts_sent], ["Network", net]]
+    .map(([k, v]) => `<div class="row"><span class="lbl">${k}</span><span class="val">${v}</span></div>`).join("")
+    + (netHint ? `<div class="hint" style="text-align:right">${netHint.replace(/\)$/, "")}</div>` : "");
+  $("tListSum").textContent = `Soldier list (${t.total})`;
+  $("tList").innerHTML = t.soldiers.map(s => `<div class="row"><span><span class="sdot" style="background:${css(S_COLOR[s.status])}"></span>${s.callsign.toUpperCase()}</span>
+    <span class="muted">${s.dist_m} m · ${s.status}${s.latency_ms != null ? " · " + s.latency_ms + " ms" : ""}</span></div>`).join("");
+  if (t.last_cot) $("tCot").textContent = t.last_cot;
+}
+
+let ws, settingsLoaded = false, videoOn = false;
+
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = () => { $("dot").classList.add("live"); $("connText").textContent = "Link live"; };
+  ws.onclose = () => { $("dot").classList.remove("live"); $("connText").textContent = "Reconnecting…"; setTimeout(connect, 1500); };
+  ws.onmessage = e => render(JSON.parse(e.data));
+}
+
+function render(s) {
+  // telemetry strip
+  $("tmPos").textContent = `${dms(s.team.sensor.lat, "N", "S")}  ${dms(s.team.sensor.lon, "E", "W")}`;
+  $("tmUp").textContent = fmtClock(s.energy.uptime_s);
+  $("tmAlerts").textContent = s.team.alerts_sent;
+
+  // status
+  const st = STATUS[s.status] || STATUS.listening;
+  $("status").style.borderLeftColor = css(st.c);
+  $("sIcon").textContent = st.icon; $("sTitle").textContent = st.title; $("sSub").textContent = st.sub;
+  $("tmMode").textContent = st.title; $("tmMode").style.color = css(st.c);
+  const heard = s.status === "heard" || s.status === "confirmed", seen = s.camera.detections.length > 0;
+  [["st1", heard, "--warn"], ["st2", seen, "--alert"], ["st3", s.status === "confirmed", "--alert"]].forEach(([id, on, c]) => {
+    $(id).classList.toggle("on", on); $(id).style.background = on ? css(c) : "";
+  });
+
+  // camera
+  if (s.camera.on !== videoOn) {
+    videoOn = s.camera.on;
+    $("video").style.display = videoOn ? "block" : "none";
+    $("camOff").style.display = videoOn ? "none" : "block";
+    $("camBadge").style.display = videoOn ? "block" : "none";
+    $("video").src = videoOn ? "/video.mjpg?t=" + Date.now() : "";
+  }
+  const d = s.camera.detections;
+  $("detText").textContent = d.length ? `${d.length} drone${d.length > 1 ? "s" : ""} in view · best ${pct(Math.max(...d.map(x => x.conf)))}` : (s.camera.on ? "Scanning… nothing in view" : "No detections");
+  $("holdText").textContent = s.camera.on ? `Off in ${s.camera.hold_left.toFixed(1)} s if quiet` : "";
+  $("holdText").style.display = s.camera.on ? "" : "none";
+
+  // sound
+  const a = s.audio;
+  $("aLabel").textContent = a.label_text; $("aConf").textContent = "Conf. " + pct(a.conf);
+  $("pDrone").textContent = pct(a.p_drone);
+  const over = a.p_drone >= s.wake_threshold;
+  $("pBar").style.width = pct(a.p_drone, 1); $("pBar").style.background = css(over ? "--warn" : "--info");
+  $("thrMark").style.left = pct(s.wake_threshold, 1);
+  $("plist").innerHTML = a.probs.map(p => `<div><div class="row"><span class="lbl">${p.name}</span><span class="val">${pct(p.p)}</span></div><div class="meter"><i style="width:${pct(p.p,1)}"></i></div></div>`).join("");
+  $("level").textContent = `Input level ${a.level_db.toFixed(1)} dBFS`;
+  drawSpark(s.history, s.wake_threshold);
+
+  // energy
+  const en = s.energy;
+  $("offPct").textContent = en.camera_off_pct.toFixed(0) + "%";
+  $("savedPct").textContent = en.saved_pct.toFixed(0) + "%";
+  $("onBar").style.width = (100 - en.camera_off_pct).toFixed(1) + "%";
+  $("uptime").textContent = "running " + fmtDur(en.uptime_s);
+  const set = s.settings;
+  $("energyDetails").innerHTML = [
+    ["Camera on time", fmtDur(en.camera_on_s)],
+    ["Energy used", en.used_wh.toFixed(3) + " Wh"],
+    ["If camera were always on", en.always_on_wh.toFixed(3) + " Wh"],
+    ["Assumed power", `audio ${set.audio_watts} W · cam+YOLO ${set.camera_watts} W`],
+  ].map(([k, v]) => `<div class="row"><span class="lbl">${k}</span><span class="val">${v}</span></div>`).join("");
+
+  // events: 4 newest on top, the rest in the dropdown
+  const evHtml = e => `<div class="ev" style="--c:${css(EV_COLOR[e.kind] || "--muted")}"><time>${e.t}</time><span class="k">${EV_KIND[e.kind] || e.kind}</span><span class="t">${e.text}</span></div>`;
+  const important = s.events.filter(e => e.kind !== "system");
+  const latest = (important.length ? important : s.events).slice(0, 4);
+  $("latestEvents").innerHTML = latest.length ? latest.map(evHtml).join("") : `<div class="empty">Nothing yet</div>`;
+  if ($("evDetails").open) $("allEvents").innerHTML = s.events.map(evHtml).join("");
+  $("evDetails").querySelector("summary").textContent = `Show all events (${s.events.length})`;
+
+  renderTeam(s.team);
+
+  // settings (fill once so typing isn't overwritten)
+  if (!settingsLoaded) { for (const k in set) if ($(k)) $(k).value = set[k]; settingsLoaded = true; }
+}
+
+function drawSpark(h, thr) {
+  const c = $("spark"), g = c.getContext("2d"), W = c.width, H = c.height;
+  g.clearRect(0, 0, W, H);
+  const y = v => H - 4 - v * (H - 8);
+  // faint vertical ticks like a sonar strip
+  g.strokeStyle = css("--line"); g.lineWidth = 1;
+  for (let x = 0; x < W; x += 20) { g.beginPath(); g.moveTo(x, H - 8); g.lineTo(x, H); g.stroke(); }
+  g.strokeStyle = css("--warn"); g.globalAlpha = .5; g.setLineDash([4, 4]); g.lineWidth = 1.5;
+  g.beginPath(); g.moveTo(0, y(thr)); g.lineTo(W, y(thr)); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+  if (h.length < 2) return;
+  const step = W / 119, x0 = W - (h.length - 1) * step;
+  g.beginPath(); h.forEach((v, i) => i ? g.lineTo(x0 + i * step, y(v)) : g.moveTo(x0, y(v)));
+  g.strokeStyle = css("--accent"); g.lineWidth = 2.5; g.shadowColor = css("--accent"); g.shadowBlur = 8; g.stroke(); g.shadowBlur = 0;
+  g.lineTo(x0 + (h.length - 1) * step, H); g.lineTo(x0, H); g.closePath();
+  g.globalAlpha = .10; g.fillStyle = css("--accent"); g.fill(); g.globalAlpha = 1;
+}
+
+$("save").onclick = () => {
+  const keys = ["hold_s", "vision_conf", "explosion_thresh", "audio_watts", "camera_watts"];
+  const upd = Object.fromEntries(keys.map(k => [k, parseFloat($(k).value)]).filter(([, v]) => !isNaN(v)));
+  ws.send(JSON.stringify({ settings: upd }));
+  $("saved").textContent = "Applied ✓"; setTimeout(() => $("saved").textContent = "", 2000);
+};
+
+connect();
+</script>
+</body>
+</html>
